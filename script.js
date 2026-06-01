@@ -35,6 +35,8 @@ const accounts = [
 const state = {
   taskNumber: 0,
   currentTask: null,
+  mode: "random",
+  lessonIndex: 0,
   stats: {
     checked: 0,
     right: 0,
@@ -55,6 +57,7 @@ const els = {
   creditAmounts: document.querySelector("#creditAmounts"),
   checkButton: document.querySelector("#checkButton"),
   nextButton: document.querySelector("#nextButton"),
+  lessonButton: document.querySelector("#lessonButton"),
   solutionButton: document.querySelector("#solutionButton"),
   hintButton: document.querySelector("#hintButton"),
   feedback: document.querySelector("#feedback"),
@@ -85,6 +88,25 @@ const randomTaskTemplates = [
   randomRevenueClosing
 ];
 
+const lessonPath = [
+  { create: lessonAssetCreditPurchase },
+  { create: lessonAssetBankPurchase },
+  { create: lessonAssetCashPurchase },
+  { create: lessonExpenseCreditPurchase },
+  { create: lessonExpenseBankPurchase },
+  { create: lessonExpenseCashPurchase },
+  { create: lessonGoodsCreditPurchase },
+  { create: lessonGoodsBankPurchase },
+  { create: lessonGoodsCashPurchase },
+  { create: lessonGoodsCreditSale },
+  { create: lessonGoodsBankSale },
+  { create: lessonGoodsCashSale },
+  { create: lessonSupplierBankPayment },
+  { create: lessonSupplierCashPayment },
+  { create: lessonCustomerBankPayment },
+  { create: lessonCustomerCashPayment }
+];
+
 function line(side, account, amount) {
   return { side, account, amount };
 }
@@ -99,14 +121,50 @@ function init() {
 function bindEvents() {
   els.checkButton.addEventListener("click", checkAnswer);
   els.nextButton.addEventListener("click", showNextTask);
+  els.lessonButton.addEventListener("click", startLessonPath);
   els.solutionButton.addEventListener("click", showSolution);
   els.hintButton.addEventListener("click", toggleHint);
 }
 
 function showNextTask() {
+  if (state.mode === "lesson") {
+    showLessonTask();
+    return;
+  }
+
   state.taskNumber += 1;
   state.currentTask = createRandomTask();
   els.taskMeta.textContent = `Aufgabe ${state.taskNumber}`;
+  els.taskText.textContent = state.currentTask.text;
+  els.hintBox.hidden = true;
+  els.hintBox.textContent = state.currentTask.hint;
+  resetBookingLines();
+  hideFeedback();
+}
+
+function startLessonPath() {
+  state.mode = "lesson";
+  state.lessonIndex = 0;
+  state.taskNumber = 0;
+  els.nextButton.textContent = "Nächster Schritt";
+  els.lessonButton.textContent = "Lernweg neu starten";
+  showLessonTask();
+}
+
+function showLessonTask() {
+  if (state.lessonIndex >= lessonPath.length) {
+    state.lessonIndex = 0;
+    state.taskNumber = 0;
+  }
+
+  const lesson = lessonPath[state.lessonIndex % lessonPath.length];
+  state.lessonIndex += 1;
+  state.taskNumber += 1;
+  state.currentTask = {
+    ...lesson.create(),
+    id: `lesson-${state.lessonIndex}`
+  };
+  els.taskMeta.textContent = `Lernweg ${state.lessonIndex} von ${lessonPath.length}`;
   els.taskText.textContent = state.currentTask.text;
   els.hintBox.hidden = true;
   els.hintBox.textContent = state.currentTask.hint;
@@ -290,6 +348,223 @@ function taxableAmount(net) {
     phrase: showGross
       ? `${formatAmount(gross)} EUR brutto inklusive 19 % Umsatzsteuer`
       : `${formatAmount(net)} EUR netto zuzüglich 19 % Umsatzsteuer`
+  };
+}
+
+function fixedTaxableAmount(net, mode = "net") {
+  const tax = vat(net);
+  const gross = money(net + tax);
+  return {
+    net,
+    tax,
+    gross,
+    phrase: mode === "gross"
+      ? `${formatAmount(gross)} EUR brutto inklusive 19 % Umsatzsteuer`
+      : `${formatAmount(net)} EUR netto zuzüglich 19 % Umsatzsteuer`
+  };
+}
+
+function lessonAssetCreditPurchase() {
+  const amount = fixedTaxableAmount(1200, "net");
+  return {
+    text: `Kauf von Büromöbeln auf Ziel: ${amount.phrase}.`,
+    hint: "Lernschritt: Anlagevermögen auf Ziel.\nBüromöbel sind ein Aktivkonto und stehen im Soll. Die Vorsteuer steht ebenfalls im Soll. Weil noch nicht bezahlt wird, entsteht im Haben eine Verbindlichkeit.",
+    solution: [
+      line("debit", "0870", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "4400", amount.gross)
+    ]
+  };
+}
+
+function lessonAssetBankPurchase() {
+  const amount = fixedTaxableAmount(2000, "gross");
+  return {
+    text: `Kauf einer Büromaschine per Banküberweisung: ${amount.phrase}.`,
+    hint: "Lernschritt: Anlagevermögen sofort per Bank bezahlen.\nDas Anlagegut und die Vorsteuer stehen im Soll. Da direkt per Bank bezahlt wird, steht die Bank im Haben.",
+    solution: [
+      line("debit", "0860", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "2800", amount.gross)
+    ]
+  };
+}
+
+function lessonAssetCashPurchase() {
+  const amount = fixedTaxableAmount(850, "net");
+  return {
+    text: `Kauf von Geschäftsausstattung gegen Barzahlung: ${amount.phrase}.`,
+    hint: "Lernschritt: Anlagevermögen bar bezahlen.\nDas Anlagekonto steht im Soll, die Vorsteuer auch. Bei Barzahlung nimmt die Kasse ab und steht deshalb im Haben.",
+    solution: [
+      line("debit", "0870", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "2880", amount.gross)
+    ]
+  };
+}
+
+function lessonExpenseCreditPurchase() {
+  const amount = fixedTaxableAmount(480, "net");
+  return {
+    text: `Eingangsrechnung für Büromaterial auf Ziel: ${amount.phrase}.`,
+    hint: "Lernschritt: Aufwand auf Ziel.\nBüromaterial ist Aufwand und steht im Soll. Die Vorsteuer steht im Soll. Weil die Rechnung später bezahlt wird, stehen Verbindlichkeiten im Haben.",
+    solution: [
+      line("debit", "6800", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "4400", amount.gross)
+    ]
+  };
+}
+
+function lessonExpenseBankPurchase() {
+  const amount = fixedTaxableAmount(600, "gross");
+  return {
+    text: `Eine Werbeleistung wird sofort per Banküberweisung bezahlt: ${amount.phrase}.`,
+    hint: "Lernschritt: Aufwand sofort per Bank bezahlen.\nWerbung und Vorsteuer stehen im Soll. Die Bank nimmt ab und steht im Haben.",
+    solution: [
+      line("debit", "6870", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "2800", amount.gross)
+    ]
+  };
+}
+
+function lessonExpenseCashPurchase() {
+  const amount = fixedTaxableAmount(120, "net");
+  return {
+    text: `Kauf von Büromaterial gegen Barzahlung: ${amount.phrase}.`,
+    hint: "Lernschritt: Aufwand bar bezahlen.\nDer Aufwand steht im Soll, die Vorsteuer steht im Soll. Die Kasse nimmt durch die Barzahlung im Haben ab.",
+    solution: [
+      line("debit", "6800", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "2880", amount.gross)
+    ]
+  };
+}
+
+function lessonGoodsCreditPurchase() {
+  const amount = fixedTaxableAmount(1500, "net");
+  return {
+    text: `Eingangsrechnung über Handelswaren auf Ziel: ${amount.phrase}.`,
+    hint: "Lernschritt: Handelswaren im Büromanagement unterjährig einkaufen.\nDer Einkauf wird auf Aufwendungen für Handelsware gebucht. Vorsteuer steht im Soll. Da später bezahlt wird, entstehen Verbindlichkeiten im Haben.",
+    solution: [
+      line("debit", "6080", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "4400", amount.gross)
+    ]
+  };
+}
+
+function lessonGoodsBankPurchase() {
+  const amount = fixedTaxableAmount(700, "gross");
+  return {
+    text: `Kauf von Handelswaren per Banküberweisung: ${amount.phrase}.`,
+    hint: "Lernschritt: Handelswaren sofort per Bank bezahlen.\nAufwendungen für Handelsware und Vorsteuer stehen im Soll. Die Bank nimmt im Haben ab.",
+    solution: [
+      line("debit", "6080", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "2800", amount.gross)
+    ]
+  };
+}
+
+function lessonGoodsCashPurchase() {
+  const amount = fixedTaxableAmount(300, "net");
+  return {
+    text: `Kauf von Handelswaren gegen Barzahlung: ${amount.phrase}.`,
+    hint: "Lernschritt: Handelswaren bar einkaufen.\nAufwendungen für Handelsware und Vorsteuer stehen im Soll. Die Kasse steht im Haben.",
+    solution: [
+      line("debit", "6080", amount.net),
+      line("debit", "2600", amount.tax),
+      line("credit", "2880", amount.gross)
+    ]
+  };
+}
+
+function lessonGoodsCreditSale() {
+  const amount = fixedTaxableAmount(2400, "net");
+  return {
+    text: `Ausgangsrechnung über Handelswaren auf Ziel: ${amount.phrase}.`,
+    hint: "Lernschritt: Verkauf auf Ziel.\nDer Kunde zahlt später, deshalb entstehen Forderungen im Soll. Umsatzerlöse und Umsatzsteuer stehen im Haben.",
+    solution: [
+      line("debit", "2400", amount.gross),
+      line("credit", "5100", amount.net),
+      line("credit", "4800", amount.tax)
+    ]
+  };
+}
+
+function lessonGoodsBankSale() {
+  const amount = fixedTaxableAmount(1500, "gross");
+  return {
+    text: `Verkauf von Handelswaren gegen sofortige Banküberweisung: ${amount.phrase}.`,
+    hint: "Lernschritt: Verkauf mit sofortigem Bankeingang.\nDie Bank nimmt im Soll zu. Umsatzerlöse und Umsatzsteuer stehen im Haben.",
+    solution: [
+      line("debit", "2800", amount.gross),
+      line("credit", "5100", amount.net),
+      line("credit", "4800", amount.tax)
+    ]
+  };
+}
+
+function lessonGoodsCashSale() {
+  const amount = fixedTaxableAmount(650, "net");
+  return {
+    text: `Barverkauf von Handelswaren: ${amount.phrase}.`,
+    hint: "Lernschritt: Barverkauf.\nDie Kasse nimmt im Soll zu. Umsatzerlöse und Umsatzsteuer stehen im Haben.",
+    solution: [
+      line("debit", "2880", amount.gross),
+      line("credit", "5100", amount.net),
+      line("credit", "4800", amount.tax)
+    ]
+  };
+}
+
+function lessonSupplierBankPayment() {
+  const amount = 1190;
+  return {
+    text: `Eine offene Lieferantenrechnung wird später per Banküberweisung bezahlt: ${formatAmount(amount)} EUR. Keine erneute Umsatzsteuer.`,
+    hint: "Lernschritt: Zahlung einer Verbindlichkeit per Bank.\nDie Umsatzsteuer wurde schon beim Einkauf gebucht. Jetzt wird nur die Verbindlichkeit ausgeglichen: Verbindlichkeiten im Soll, Bank im Haben.",
+    solution: [
+      line("debit", "4400", amount),
+      line("credit", "2800", amount)
+    ]
+  };
+}
+
+function lessonSupplierCashPayment() {
+  const amount = 476;
+  return {
+    text: `Eine offene Lieferantenrechnung wird später bar bezahlt: ${formatAmount(amount)} EUR. Keine erneute Umsatzsteuer.`,
+    hint: "Lernschritt: Zahlung einer Verbindlichkeit aus der Kasse.\nDie Verbindlichkeit wird im Soll weniger. Die Kasse nimmt im Haben ab. Umsatzsteuer wird hier nicht noch einmal gebucht.",
+    solution: [
+      line("debit", "4400", amount),
+      line("credit", "2880", amount)
+    ]
+  };
+}
+
+function lessonCustomerBankPayment() {
+  const amount = 2380;
+  return {
+    text: `Ein Kunde bezahlt eine offene Ausgangsrechnung per Banküberweisung: ${formatAmount(amount)} EUR. Keine erneute Umsatzsteuer.`,
+    hint: "Lernschritt: Kunde zahlt eine Forderung per Bank.\nDie Bank nimmt im Soll zu. Die Forderung wird im Haben ausgeglichen. Umsatzsteuer wurde schon bei der Ausgangsrechnung gebucht.",
+    solution: [
+      line("debit", "2800", amount),
+      line("credit", "2400", amount)
+    ]
+  };
+}
+
+function lessonCustomerCashPayment() {
+  const amount = 714;
+  return {
+    text: `Ein Kunde bezahlt eine offene Ausgangsrechnung bar: ${formatAmount(amount)} EUR. Keine erneute Umsatzsteuer.`,
+    hint: "Lernschritt: Kunde zahlt eine Forderung bar.\nDie Kasse nimmt im Soll zu. Die Forderung wird im Haben ausgeglichen. Umsatzsteuer wird nicht noch einmal gebucht.",
+    solution: [
+      line("debit", "2880", amount),
+      line("credit", "2400", amount)
+    ]
   };
 }
 

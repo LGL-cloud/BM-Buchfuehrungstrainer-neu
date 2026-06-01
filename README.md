@@ -1,4 +1,4 @@
-﻿# Buchführungstrainer
+# Buchführungstrainer
 
 Interaktiver Buchführungstrainer für Buchungssätze.
 
