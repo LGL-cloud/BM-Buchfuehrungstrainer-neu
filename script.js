@@ -4,7 +4,6 @@ const accounts = [
   ["0840", "Fuhrpark", "Aktiv"],
   ["0860", "Büromaschinen, Kommunikationsanlagen", "Aktiv"],
   ["0870", "Büromöbel und sonstige Geschäftsausstattung", "Aktiv"],
-  ["2280", "Waren", "Aktiv"],
   ["2400", "Forderungen aus Lieferungen und Leistungen", "Aktiv"],
   ["2600", "Vorsteuer (19 %)", "Aktiv"],
   ["2800", "Hamburger Sparkasse", "Aktiv"],
@@ -16,8 +15,8 @@ const accounts = [
   ["5401", "Nebenerlöse aus Vermietung und Verpachtung", "Ertrag"],
   ["5710", "Zinserträge", "Ertrag"],
   ["6050", "Aufwendungen für Energie", "Aufwand"],
+  ["6080", "Aufwendungen für Handelsware", "Aufwand"],
   ["6150", "Vertriebsprovision", "Aufwand"],
-  ["6520", "Abschreibungen auf Sachanlagen", "Aufwand"],
   ["6700", "Mieten, Pachten", "Aufwand"],
   ["6710", "Leasing", "Aufwand"],
   ["6800", "Büromaterial", "Aufwand"],
@@ -82,7 +81,6 @@ const randomTaskTemplates = [
   randomTaxPayment,
   randomRentRevenue,
   randomInterestRevenue,
-  randomDepreciation,
   randomExpenseClosing,
   randomRevenueClosing
 ];
@@ -299,9 +297,9 @@ function randomCashPurchase() {
   const amount = taxableAmount(randomAmount(250, 3800, 10));
   return {
     text: `${pick(["Die CSBWV Loft KG kauft", "Das Unternehmen kauft"])} Waren gegen Barzahlung: ${amount.phrase}.`,
-    hint: "Waren und Vorsteuer stehen im Soll. Die Kasse steht im Haben.",
+    hint: "Aufwendungen für Handelsware und Vorsteuer stehen im Soll. Die Kasse steht im Haben.",
     solution: [
-      line("debit", "2280", amount.net),
+      line("debit", "6080", amount.net),
       line("debit", "2600", amount.tax),
       line("credit", "2880", amount.gross)
     ]
@@ -312,9 +310,9 @@ function randomCreditPurchase() {
   const amount = taxableAmount(randomAmount(600, 9200, 50));
   return {
     text: `Eingangsrechnung über Waren: ${amount.phrase}.`,
-    hint: "Waren und Vorsteuer stehen im Soll. Bei Kauf auf Ziel entstehen Verbindlichkeiten im Haben.",
+    hint: "Aufwendungen für Handelsware und Vorsteuer stehen im Soll. Bei Kauf auf Ziel entstehen Verbindlichkeiten im Haben.",
     solution: [
-      line("debit", "2280", amount.net),
+      line("debit", "6080", amount.net),
       line("debit", "2600", amount.tax),
       line("credit", "4400", amount.gross)
     ]
@@ -511,20 +509,8 @@ function randomInterestRevenue() {
   };
 }
 
-function randomDepreciation() {
-  const amount = randomAmount(500, 9900, 100);
-  return {
-    text: `Am Jahresende werden Abschreibungen auf Sachanlagen in Höhe von ${formatAmount(amount)} EUR gebucht. Keine Umsatzsteuer.`,
-    hint: "Abschreibungen sind Aufwand. Das Schlussbilanzkonto steht im Haben.",
-    solution: [
-      line("debit", "6520", amount),
-      line("credit", "8010", amount)
-    ]
-  };
-}
-
 function randomExpenseClosing() {
-  const account = pick(["6050", "6700", "6800", "6870", "6900", "7510"]);
+  const account = pick(["6050", "6080", "6700", "6800", "6870", "6900", "7510"]);
   const amount = randomAmount(300, 8500, 50);
   return {
     text: `Das Konto ${accountName(account)} weist am Jahresende einen Sollsaldo von ${formatAmount(amount)} EUR auf und wird abgeschlossen. Keine Umsatzsteuer.`,
